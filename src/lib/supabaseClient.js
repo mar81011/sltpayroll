@@ -223,6 +223,47 @@ export async function deletePayrollEntry(entryId) {
   if (error) throw error;
 }
 
+/** Weekly deductions: week_start_date is the Monday (matches WEEK_STARTS_ON). */
+export async function getWeeklyDeductionsForRange(startDate, endDate) {
+  const { data, error } = await supabase
+    .from("employee_week_deductions")
+    .select("*, employees(full_name), deduction_types(name)")
+    .gte("week_start_date", startDate)
+    .lte("week_start_date", endDate)
+    .order("week_start_date", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function upsertWeeklyDeduction({
+  id,
+  employee_id,
+  week_start_date,
+  deduction_type_id,
+  amount,
+}) {
+  const payload = {
+    employee_id,
+    week_start_date,
+    deduction_type_id,
+    amount: Number(amount ?? 0),
+  };
+  if (id) {
+    const { error } = await supabase.from("employee_week_deductions").update(payload).eq("id", id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase.from("employee_week_deductions").upsert(payload, {
+    onConflict: "employee_id,week_start_date,deduction_type_id",
+  });
+  if (error) throw error;
+}
+
+export async function deleteWeeklyDeduction(rowId) {
+  const { error } = await supabase.from("employee_week_deductions").delete().eq("id", rowId);
+  if (error) throw error;
+}
+
 const ABSENT_NOTE = "Absent";
 
 function isAbsentNote(note) {

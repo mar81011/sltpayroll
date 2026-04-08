@@ -33,7 +33,11 @@ import { format } from "date-fns";
 import { DatePicker } from "@mui/x-date-pickers";
 import PayslipPrintBlock from "../components/PayslipPrintBlock";
 import PayrollSummaryCards from "../components/PayrollSummaryCards";
-import { getEmployees, getPayrollEntriesByRange } from "../lib/supabaseClient";
+import {
+  getEmployees,
+  getPayrollEntriesByRange,
+  getWeeklyDeductionsForRange,
+} from "../lib/supabaseClient";
 import { getViewRange, summarizeEntries, toISODate } from "../lib/payrollCalculator";
 
 export default function DashboardPage({ refreshKey }) {
@@ -41,10 +45,11 @@ export default function DashboardPage({ refreshKey }) {
   const [referenceDate, setReferenceDate] = useState(new Date());
   const [entries, setEntries] = useState([]);
   const [employees, setEmployees] = useState([]);
+  const [weeklyDeductions, setWeeklyDeductions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [employeePage, setEmployeePage] = useState(0);
-  const [employeeRowsPerPage, setEmployeeRowsPerPage] = useState(5);
+  const [employeeRowsPerPage, setEmployeeRowsPerPage] = useState(20);
   const [recentPage, setRecentPage] = useState(0);
   const [recentRowsPerPage, setRecentRowsPerPage] = useState(5);
   const [payslipEmployeeId, setPayslipEmployeeId] = useState(null);
@@ -68,8 +73,17 @@ export default function DashboardPage({ refreshKey }) {
           getPayrollEntriesByRange(startStr, endStr),
           getEmployees(),
         ]);
+        let weeklyData = [];
+        try {
+          weeklyData = await getWeeklyDeductionsForRange(startStr, endStr);
+        } catch {
+          console.warn(
+            "Weekly deductions could not be loaded. Apply the latest supabase/schema.sql in Supabase if you have not yet.",
+          );
+        }
         setEntries(entriesData);
         setEmployees(employeesData);
+        setWeeklyDeductions(weeklyData);
       } catch (loadError) {
         setError(loadError.message ?? "Failed to load dashboard data.");
       } finally {
@@ -89,8 +103,9 @@ export default function DashboardPage({ refreshKey }) {
         employees,
         rangeStart: rangeStartStr,
         rangeEnd: rangeEndStr,
+        weeklyDeductionRows: weeklyDeductions,
       }),
-    [entries, employees, rangeStartStr, rangeEndStr],
+    [entries, employees, rangeStartStr, rangeEndStr, weeklyDeductions],
   );
   const deductionBreakdown = useMemo(() => {
     const map = new Map();
@@ -101,10 +116,15 @@ export default function DashboardPage({ refreshKey }) {
         map.set(name, (map.get(name) ?? 0) + amount);
       }
     }
+    for (const wd of weeklyDeductions) {
+      const name = wd.deduction_types?.name ?? "Other";
+      const amount = Number(wd.amount ?? 0);
+      map.set(name, (map.get(name) ?? 0) + amount);
+    }
     return [...map.entries()]
       .map(([name, amount]) => ({ name, amount }))
       .sort((a, b) => b.amount - a.amount);
-  }, [entries]);
+  }, [entries, weeklyDeductions]);
 
   useEffect(() => {
     const maxPage = Math.max(
@@ -141,6 +161,14 @@ export default function DashboardPage({ refreshKey }) {
         breakdownMap.set(name, (breakdownMap.get(name) ?? 0) + amount);
       }
     }
+    for (const wd of weeklyDeductions) {
+      const employeeId = wd.employee_id;
+      if (!byEmployee.has(employeeId)) byEmployee.set(employeeId, new Map());
+      const breakdownMap = byEmployee.get(employeeId);
+      const name = wd.deduction_types?.name ?? "Other";
+      const amount = Number(wd.amount ?? 0);
+      breakdownMap.set(name, (breakdownMap.get(name) ?? 0) + amount);
+    }
 
     const result = new Map();
     for (const [employeeId, map] of byEmployee.entries()) {
@@ -150,7 +178,7 @@ export default function DashboardPage({ refreshKey }) {
       result.set(employeeId, list);
     }
     return result;
-  }, [entries]);
+  }, [entries, weeklyDeductions]);
 
   const payslipRow = useMemo(() => {
     if (!payslipEmployeeId) return null;
@@ -374,7 +402,7 @@ export default function DashboardPage({ refreshKey }) {
                     setEmployeeRowsPerPage(Number(event.target.value));
                     setEmployeePage(0);
                   }}
-                  rowsPerPageOptions={[5, 10, 20]}
+                  rowsPerPageOptions={[10, 20, 50]}
                 />
               )}
             </CardContent>

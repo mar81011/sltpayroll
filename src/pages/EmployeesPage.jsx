@@ -36,7 +36,7 @@ export default function EmployeesPage({ onDataChanged }) {
   const [editingEmployee, setEditingEmployee] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rowsPerPage, setRowsPerPage] = useState(20);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -221,7 +221,7 @@ export default function EmployeesPage({ onDataChanged }) {
                 setRowsPerPage(Number(event.target.value));
                 setPage(0);
               }}
-              rowsPerPageOptions={[5, 10, 20]}
+              rowsPerPageOptions={[10, 20, 50]}
             />
           )}
         </CardContent>

@@ -36,6 +36,20 @@ create index if not exists payroll_entries_entry_date_idx on payroll_entries(ent
 create index if not exists payroll_entries_employee_id_idx on payroll_entries(employee_id);
 create index if not exists employee_deductions_payroll_entry_id_idx on employee_deductions(payroll_entry_id);
 
+-- Weekly deductions (one amount per employee per deduction type per week; week_start_date = Monday of that week).
+create table if not exists employee_week_deductions (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references employees(id) on delete cascade,
+  week_start_date date not null,
+  deduction_type_id uuid not null references deduction_types(id) on delete restrict,
+  amount numeric(12, 2) not null check (amount >= 0),
+  created_at timestamptz not null default now(),
+  unique (employee_id, week_start_date, deduction_type_id)
+);
+
+create index if not exists employee_week_deductions_week_idx on employee_week_deductions(week_start_date);
+create index if not exists employee_week_deductions_employee_id_idx on employee_week_deductions(employee_id);
+
 alter table employees add column if not exists daily_rate numeric(12, 2) not null default 0;
 alter table payroll_entries add column if not exists gross_pay numeric(12, 2) not null default 0;
 

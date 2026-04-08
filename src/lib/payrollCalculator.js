@@ -117,6 +117,7 @@ function buildImplicitWorkdayEntries(employees, rangeStartStr, rangeEndStr, exis
  * @param {Array} [options.employees] — from getEmployees(); required if implicitWorkdayPresent
  * @param {string} [options.rangeStart] — yyyy-MM-dd
  * @param {string} [options.rangeEnd] — yyyy-MM-dd
+ * @param {Array} [options.weeklyDeductionRows] — from getWeeklyDeductionsForRange; each has employee_id, amount, employees.full_name, deduction_types.name
  */
 export function summarizeEntries(entries, options = {}) {
   const {
@@ -124,6 +125,7 @@ export function summarizeEntries(entries, options = {}) {
     employees,
     rangeStart,
     rangeEnd,
+    weeklyDeductionRows = [],
   } = options;
 
   let list = entries;
@@ -163,6 +165,25 @@ export function summarizeEntries(entries, options = {}) {
     );
     bucket.deductions += entryDeductions;
     totalDeductions += entryDeductions;
+  }
+
+  for (const wd of weeklyDeductionRows) {
+    const eid = wd.employee_id;
+    const amt = Number(wd.amount ?? 0);
+    if (!eid || !amt) continue;
+    if (!perEmployee.has(eid)) {
+      perEmployee.set(eid, {
+        employeeId: eid,
+        employeeName: wd.employees?.full_name ?? "Unknown Employee",
+        grossPay: 0,
+        adjustments: 0,
+        deductions: 0,
+        net: 0,
+      });
+    }
+    const bucket = perEmployee.get(eid);
+    bucket.deductions += amt;
+    totalDeductions += amt;
   }
 
   for (const data of perEmployee.values()) {

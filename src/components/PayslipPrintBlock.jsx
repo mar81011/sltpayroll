@@ -29,8 +29,9 @@ export default function PayslipPrintBlock({
         Printed: {printedAt}
       </Typography>
       <Typography variant="caption" display="block" sx={{ mb: 2, maxWidth: 640 }}>
-        Gross includes Mon–Sat at daily rate when no payroll row exists, unless marked absent on the roster. Sunday
-        is unpaid unless a row exists. Deductions below are from saved entries only.
+        Gross follows roster rules (Mon–Sat at daily rate when no row exists, etc.). Deductions include{" "}
+        <strong>weekly</strong> amounts from Pay & deductions for this period, plus any legacy per-day deductions on
+        saved entries.
       </Typography>
 
       <Table size="small" sx={{ minWidth: 480, mb: 2 }}>
