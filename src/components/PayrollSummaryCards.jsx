@@ -27,7 +27,14 @@ function MoneyCard({ title, value, color = "text.primary", helper }) {
   );
 }
 
-export default function PayrollSummaryCards({ summary, deductionBreakdown }) {
+export default function PayrollSummaryCards({
+  summary,
+  deductionBreakdown,
+  viewMode = "weekly",
+}) {
+  const grossTitle =
+    viewMode === "monthly" ? "Monthly gross total" : "Weekly gross total";
+  const netTitle = viewMode === "monthly" ? "Monthly net payroll" : "Weekly net payroll";
   const deductionTooltipContent = deductionBreakdown.length ? (
     <Stack spacing={0.25}>
       {deductionBreakdown.map((item) => (
@@ -43,7 +50,7 @@ export default function PayrollSummaryCards({ summary, deductionBreakdown }) {
   return (
     <Grid container spacing={2}>
       <Grid size={{ xs: 12, md: 3 }}>
-        <MoneyCard title="Daily Gross Total" value={summary.totalGrossPay} />
+        <MoneyCard title={grossTitle} value={summary.totalGrossPay} />
       </Grid>
       <Grid size={{ xs: 12, md: 3 }}>
         <MoneyCard title="Manual Adjustments" value={summary.totalAdjustments} />
@@ -69,7 +76,7 @@ export default function PayrollSummaryCards({ summary, deductionBreakdown }) {
         />
       </Grid>
       <Grid size={{ xs: 12, md: 3 }}>
-        <MoneyCard title="Net Payroll" value={summary.totalNet} color="success.main" />
+        <MoneyCard title={netTitle} value={summary.totalNet} color="success.main" />
       </Grid>
     </Grid>
   );

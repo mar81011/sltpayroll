@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
@@ -27,22 +28,27 @@ import {
   useTheme,
 } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import { format } from "date-fns";
 import { DatePicker } from "@mui/x-date-pickers";
+import PayslipPrintBlock from "../components/PayslipPrintBlock";
 import PayrollSummaryCards from "../components/PayrollSummaryCards";
-import { getPayrollEntriesByRange } from "../lib/supabaseClient";
+import { getEmployees, getPayrollEntriesByRange } from "../lib/supabaseClient";
 import { getViewRange, summarizeEntries, toISODate } from "../lib/payrollCalculator";
 
 export default function DashboardPage({ refreshKey }) {
   const [viewMode, setViewMode] = useState("weekly");
   const [referenceDate, setReferenceDate] = useState(new Date());
   const [entries, setEntries] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [employeePage, setEmployeePage] = useState(0);
   const [employeeRowsPerPage, setEmployeeRowsPerPage] = useState(5);
   const [recentPage, setRecentPage] = useState(0);
   const [recentRowsPerPage, setRecentRowsPerPage] = useState(5);
+  const [payslipEmployeeId, setPayslipEmployeeId] = useState(null);
+  const [payslipPrintedAt, setPayslipPrintedAt] = useState("");
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -56,11 +62,14 @@ export default function DashboardPage({ refreshKey }) {
       try {
         setLoading(true);
         setError("");
-        const entriesData = await getPayrollEntriesByRange(
-          toISODate(range.start),
-          toISODate(range.end),
-        );
+        const startStr = toISODate(range.start);
+        const endStr = toISODate(range.end);
+        const [entriesData, employeesData] = await Promise.all([
+          getPayrollEntriesByRange(startStr, endStr),
+          getEmployees(),
+        ]);
         setEntries(entriesData);
+        setEmployees(employeesData);
       } catch (loadError) {
         setError(loadError.message ?? "Failed to load dashboard data.");
       } finally {
@@ -70,9 +79,18 @@ export default function DashboardPage({ refreshKey }) {
     load();
   }, [refreshKey, range.end, range.start]);
 
+  const rangeStartStr = useMemo(() => toISODate(range.start), [range.start]);
+  const rangeEndStr = useMemo(() => toISODate(range.end), [range.end]);
+
   const summary = useMemo(
-    () => summarizeEntries(entries),
-    [entries],
+    () =>
+      summarizeEntries(entries, {
+        implicitWorkdayPresent: true,
+        employees,
+        rangeStart: rangeStartStr,
+        rangeEnd: rangeEndStr,
+      }),
+    [entries, employees, rangeStartStr, rangeEndStr],
   );
   const deductionBreakdown = useMemo(() => {
     const map = new Map();
@@ -134,8 +152,35 @@ export default function DashboardPage({ refreshKey }) {
     return result;
   }, [entries]);
 
+  const payslipRow = useMemo(() => {
+    if (!payslipEmployeeId) return null;
+    return summary.employeeRows.find((r) => r.employeeId === payslipEmployeeId) ?? null;
+  }, [payslipEmployeeId, summary.employeeRows]);
+
+  useEffect(() => {
+    const onAfterPrint = () => setPayslipEmployeeId(null);
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => window.removeEventListener("afterprint", onAfterPrint);
+  }, []);
+
+  const printPayslipFor = (employeeId) => {
+    setPayslipPrintedAt(format(new Date(), "PPpp"));
+    setPayslipEmployeeId(employeeId);
+    requestAnimationFrame(() => {
+      window.print();
+    });
+  };
+
   return (
-    <Stack spacing={2}>
+    <>
+    <Stack
+      spacing={2}
+      sx={{
+        "@media print": {
+          display: "none",
+        },
+      }}
+    >
       <Stack
         direction={{ xs: "column", md: "row" }}
         spacing={1}
@@ -145,6 +190,10 @@ export default function DashboardPage({ refreshKey }) {
         <div>
           <Typography variant="h5">Dashboard</Typography>
           <Typography color="text.secondary">Current Period: {range.label}</Typography>
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5, maxWidth: 560 }}>
+            Mon–Sat use each employee&apos;s daily rate when no entry exists, unless marked absent on the roster.
+            Sunday is unpaid unless you add a row (roster or Pay & deductions).
+          </Typography>
         </div>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ xs: "stretch", sm: "center" }}>
           <FormControl size="small" sx={{ minWidth: 130 }}>
@@ -180,7 +229,11 @@ export default function DashboardPage({ refreshKey }) {
         </Stack>
       ) : (
         <>
-          <PayrollSummaryCards summary={summary} deductionBreakdown={deductionBreakdown} />
+          <PayrollSummaryCards
+            summary={summary}
+            deductionBreakdown={deductionBreakdown}
+            viewMode={viewMode}
+          />
           <Card variant="outlined">
             <CardContent>
               <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
@@ -231,6 +284,18 @@ export default function DashboardPage({ refreshKey }) {
                       <Typography variant="body2" color="text.secondary">
                         Net: PHP {row.net.toFixed(2)}
                       </Typography>
+                      <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }}>
+                        <Tooltip title="Print payslip for this employee">
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            aria-label={`Print payslip for ${row.employeeName}`}
+                            onClick={() => printPayslipFor(row.employeeId)}
+                          >
+                            <PrintRoundedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
                     </Paper>
                   ))}
                 </Stack>
@@ -244,6 +309,7 @@ export default function DashboardPage({ refreshKey }) {
                         <TableCell align="right">Adjustments</TableCell>
                         <TableCell align="right">Deductions</TableCell>
                         <TableCell align="right">Net</TableCell>
+                        <TableCell align="center">Payslip</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -279,6 +345,18 @@ export default function DashboardPage({ refreshKey }) {
                             </Stack>
                           </TableCell>
                           <TableCell align="right">PHP {row.net.toFixed(2)}</TableCell>
+                          <TableCell align="center">
+                            <Tooltip title="Print payslip">
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                aria-label={`Print payslip for ${row.employeeName}`}
+                                onClick={() => printPayslipFor(row.employeeId)}
+                              >
+                                <PrintRoundedIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -359,5 +437,29 @@ export default function DashboardPage({ refreshKey }) {
         </Alert>
       </Snackbar>
     </Stack>
+
+    <Box
+      sx={{
+        display: "none",
+        "@media print": {
+          display: "block",
+        },
+      }}
+    >
+      {!loading && payslipRow ? (
+        <PayslipPrintBlock
+          employeeName={payslipRow.employeeName}
+          periodLabel={range.label}
+          viewModeLabel={viewMode === "monthly" ? "Monthly" : "Weekly"}
+          printedAt={payslipPrintedAt}
+          grossPay={payslipRow.grossPay}
+          adjustments={payslipRow.adjustments}
+          deductions={payslipRow.deductions}
+          netPay={payslipRow.net}
+          employeeDeductions={employeeDeductionMap.get(payslipRow.employeeId) ?? []}
+        />
+      ) : null}
+    </Box>
+    </>
   );
 }

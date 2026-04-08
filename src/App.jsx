@@ -27,11 +27,13 @@ import DarkModeRoundedIcon from "@mui/icons-material/DarkModeRounded";
 import LightModeRoundedIcon from "@mui/icons-material/LightModeRounded";
 import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import PeopleRoundedIcon from "@mui/icons-material/PeopleRounded";
-import EventRoundedIcon from "@mui/icons-material/EventRounded";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
+import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
+import ViewWeekRoundedIcon from "@mui/icons-material/ViewWeekRounded";
 import DashboardPage from "./pages/DashboardPage";
 import EmployeesPage from "./pages/EmployeesPage";
-import CalendarPage from "./pages/CalendarPage";
+import WeekPayDetailsPage from "./pages/WeekPayDetailsPage";
+import WeeklyRosterPage from "./pages/WeeklyRosterPage";
 
 const drawerWidth = 240;
 const accessStorageKey = "slt-payroll-access-ok";
@@ -39,7 +41,8 @@ const accessStorageKey = "slt-payroll-access-ok";
 const navItems = [
   { label: "Dashboard", path: "/dashboard", icon: <DashboardRoundedIcon /> },
   { label: "Employees", path: "/employees", icon: <PeopleRoundedIcon /> },
-  { label: "Calendar", path: "/calendar", icon: <EventRoundedIcon /> },
+  { label: "Week roster", path: "/roster", icon: <ViewWeekRoundedIcon /> },
+  { label: "Pay & deductions", path: "/pay-details", icon: <ReceiptLongRoundedIcon /> },
 ];
 
 export default function App() {
@@ -189,6 +192,7 @@ export default function App() {
               colorMode === "light"
                 ? "linear-gradient(90deg, #0d47a1 0%, #1976d2 100%)"
                 : "linear-gradient(90deg, #0f172a 0%, #1e3a8a 100%)",
+            "@media print": { display: "none" },
           }}
         >
           <Toolbar>
@@ -225,6 +229,7 @@ export default function App() {
           open={isMobile ? mobileOpen : true}
           onClose={() => setMobileOpen(false)}
           sx={{
+            "@media print": { display: "none" },
             width: drawerWidth,
             flexShrink: 0,
             "& .MuiDrawer-paper": {
@@ -244,8 +249,15 @@ export default function App() {
           {navList}
         </Drawer>
 
-        <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 3 } }}>
-          <Toolbar />
+        <Box
+          component="main"
+          sx={{
+            flexGrow: 1,
+            p: { xs: 2, md: 3 },
+            "@media print": { p: 0 },
+          }}
+        >
+          <Toolbar sx={{ "@media print": { display: "none" } }} />
           <Container maxWidth="xl">
             <Routes>
               <Route
@@ -259,11 +271,18 @@ export default function App() {
                 }
               />
               <Route
-                path="/calendar"
+                path="/roster"
                 element={
-                  <CalendarPage onDataChanged={() => setRefreshKey((k) => k + 1)} />
+                  <WeeklyRosterPage onDataChanged={() => setRefreshKey((k) => k + 1)} />
                 }
               />
+              <Route
+                path="/pay-details"
+                element={
+                  <WeekPayDetailsPage onDataChanged={() => setRefreshKey((k) => k + 1)} />
+                }
+              />
+              <Route path="/calendar" element={<Navigate to="/pay-details" replace />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </Container>

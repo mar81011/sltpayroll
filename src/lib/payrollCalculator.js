@@ -1,9 +1,66 @@
-import { endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
+import {
+  eachDayOfInterval,
+  endOfMonth,
+  endOfWeek,
+  format,
+  getDay,
+  parseISO,
+  startOfMonth,
+  startOfWeek,
+} from "date-fns";
+
+/** Week boundaries: Monday → Sunday (roster, dashboard weekly view). */
+export const WEEK_STARTS_ON = 1;
+
+const ABSENT_NOTE = "Absent";
+
+export function isRosterAbsentEntry(entry) {
+  if (!entry) return false;
+  const note = typeof entry.note === "string" ? entry.note.trim().toLowerCase() : "";
+  return note === ABSENT_NOTE.toLowerCase() && Number(entry.gross_pay ?? 0) === 0;
+}
+
+export function isSunday(dayDate) {
+  return getDay(dayDate) === 0;
+}
+
+/**
+ * Roster cell state: Sunday with no row shows "—"; Mon–Sat with no row are implicit present (payroll assumes daily rate).
+ */
+export function rosterCellKind(entry, dayDate) {
+  if (!entry) {
+    if (isSunday(dayDate)) return "sundayOff";
+    return "implicitPresent";
+  }
+  if (isRosterAbsentEntry(entry)) return "absent";
+  return "presentSaved";
+}
+
+/** Next upsert status for roster tap: present | absent | none (delete row, Sundays only). */
+export function nextRosterUpsertStatus(kind, dayDate) {
+  const sun = isSunday(dayDate);
+  if (sun) {
+    if (kind === "sundayOff") return "present";
+    if (kind === "presentSaved") return "absent";
+    if (kind === "absent") return "none";
+  }
+  if (kind === "implicitPresent") return "absent";
+  if (kind === "absent") return "present";
+  if (kind === "presentSaved") return "absent";
+  return "present";
+}
+
+export function rosterNextTapHint(kind, dayDate) {
+  const next = nextRosterUpsertStatus(kind, dayDate);
+  if (next === "present") return "Present";
+  if (next === "absent") return "Absent";
+  return "— (clear day)";
+}
 
 export function getViewRange(viewMode, referenceDate) {
   if (viewMode === "weekly") {
-    const start = startOfWeek(referenceDate, { weekStartsOn: 1 });
-    const end = endOfWeek(referenceDate, { weekStartsOn: 1 });
+    const start = startOfWeek(referenceDate, { weekStartsOn: WEEK_STARTS_ON });
+    const end = endOfWeek(referenceDate, { weekStartsOn: WEEK_STARTS_ON });
     return {
       start,
       end,
@@ -24,13 +81,62 @@ export function toISODate(date) {
   return format(date, "yyyy-MM-dd");
 }
 
-export function summarizeEntries(entries) {
+function buildImplicitWorkdayEntries(employees, rangeStartStr, rangeEndStr, existingEntries) {
+  const keys = new Set(existingEntries.map((e) => `${e.employee_id}|${e.entry_date}`));
+  const start = parseISO(`${rangeStartStr}T12:00:00`);
+  const end = parseISO(`${rangeEndStr}T12:00:00`);
+  const days = eachDayOfInterval({ start, end });
+  const synthetic = [];
+
+  for (const emp of employees) {
+    const rate = Number(emp.daily_rate ?? 0);
+    const name = emp.full_name ?? "Unknown Employee";
+    const id = emp.id;
+    for (const d of days) {
+      if (isSunday(d)) continue;
+      const ds = toISODate(d);
+      const key = `${id}|${ds}`;
+      if (keys.has(key)) continue;
+      synthetic.push({
+        employee_id: id,
+        entry_date: ds,
+        gross_pay: rate,
+        manual_adjustment: 0,
+        employee_deductions: [],
+        employees: { full_name: name },
+      });
+      keys.add(key);
+    }
+  }
+  return synthetic;
+}
+
+/**
+ * @param {object} [options]
+ * @param {boolean} [options.implicitWorkdayPresent] — add Mon–Sat days with no DB row at each employee's daily_rate
+ * @param {Array} [options.employees] — from getEmployees(); required if implicitWorkdayPresent
+ * @param {string} [options.rangeStart] — yyyy-MM-dd
+ * @param {string} [options.rangeEnd] — yyyy-MM-dd
+ */
+export function summarizeEntries(entries, options = {}) {
+  const {
+    implicitWorkdayPresent = false,
+    employees,
+    rangeStart,
+    rangeEnd,
+  } = options;
+
+  let list = entries;
+  if (implicitWorkdayPresent && employees?.length && rangeStart && rangeEnd) {
+    list = [...entries, ...buildImplicitWorkdayEntries(employees, rangeStart, rangeEnd, entries)];
+  }
+
   const perEmployee = new Map();
   let totalGrossPay = 0;
   let totalAdjustments = 0;
   let totalDeductions = 0;
 
-  for (const entry of entries) {
+  for (const entry of list) {
     if (!perEmployee.has(entry.employee_id)) {
       perEmployee.set(entry.employee_id, {
         employeeId: entry.employee_id,

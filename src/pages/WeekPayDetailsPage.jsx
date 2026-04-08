@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
@@ -14,10 +14,10 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
-  TableRow,
   TableContainer,
+  TableHead,
   TablePagination,
+  TableRow,
   Tooltip,
   Typography,
   useMediaQuery,
@@ -27,7 +27,7 @@ import EditRoundedIcon from "@mui/icons-material/EditRounded";
 import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { DatePicker } from "@mui/x-date-pickers";
-import { format } from "date-fns";
+import { endOfWeek, format, startOfWeek } from "date-fns";
 import PayrollEntryDialog from "../components/PayrollEntryDialog";
 import {
   createPayrollEntry,
@@ -35,13 +35,20 @@ import {
   ensureDeductionType,
   getDeductionTypes,
   getEmployees,
-  getPayrollEntriesByDate,
+  getPayrollEntriesByRange,
   updatePayrollEntry,
 } from "../lib/supabaseClient";
-import { toISODate } from "../lib/payrollCalculator";
+import { WEEK_STARTS_ON, toISODate } from "../lib/payrollCalculator";
 
-export default function CalendarPage({ onDataChanged }) {
-  const [selectedDate, setSelectedDate] = useState(new Date());
+/**
+ * Edit gross pay, manual adjustments, and per-day deductions for the selected week.
+ * (Replaces the old single-day Calendar view.)
+ */
+export default function WeekPayDetailsPage({ onDataChanged }) {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const [weekAnchor, setWeekAnchor] = useState(new Date());
+  const [newEntryDate, setNewEntryDate] = useState(() => new Date());
   const [entries, setEntries] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [deductionTypes, setDeductionTypes] = useState([]);
@@ -51,18 +58,36 @@ export default function CalendarPage({ onDataChanged }) {
   const [editingEntry, setEditingEntry] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const [rowsPerPage, setRowsPerPage] = useState(10);
 
-  const dateString = useMemo(() => toISODate(selectedDate), [selectedDate]);
+  const weekStart = useMemo(
+    () => startOfWeek(weekAnchor, { weekStartsOn: WEEK_STARTS_ON }),
+    [weekAnchor],
+  );
+  const weekEnd = useMemo(
+    () => endOfWeek(weekAnchor, { weekStartsOn: WEEK_STARTS_ON }),
+    [weekAnchor],
+  );
+  const rangeStart = useMemo(() => toISODate(weekStart), [weekStart]);
+  const rangeEnd = useMemo(() => toISODate(weekEnd), [weekEnd]);
 
-  const loadData = async () => {
+  const sortedEntries = useMemo(() => {
+    return [...entries].sort((a, b) => {
+      const da = a.entry_date ?? "";
+      const db = b.entry_date ?? "";
+      if (da !== db) return db.localeCompare(da);
+      const na = a.employees?.full_name ?? "";
+      const nb = b.employees?.full_name ?? "";
+      return na.localeCompare(nb);
+    });
+  }, [entries]);
+
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
       const [entriesData, employeesData, deductionTypesData] = await Promise.all([
-        getPayrollEntriesByDate(dateString),
+        getPayrollEntriesByRange(rangeStart, rangeEnd),
         getEmployees(),
         getDeductionTypes(),
       ]);
@@ -70,20 +95,27 @@ export default function CalendarPage({ onDataChanged }) {
       setEmployees(employeesData);
       setDeductionTypes(deductionTypesData);
     } catch (loadError) {
-      setError(loadError.message ?? "Failed to load calendar data.");
+      setError(loadError.message ?? "Failed to load entries.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [rangeStart, rangeEnd]);
 
   useEffect(() => {
     loadData();
-  }, [dateString]);
+  }, [loadData]);
 
   useEffect(() => {
-    const maxPage = Math.max(0, Math.ceil(entries.length / rowsPerPage) - 1);
+    setNewEntryDate((prev) => {
+      if (prev < weekStart || prev > weekEnd) return weekStart;
+      return prev;
+    });
+  }, [weekStart, weekEnd]);
+
+  useEffect(() => {
+    const maxPage = Math.max(0, Math.ceil(sortedEntries.length / rowsPerPage) - 1);
     if (page > maxPage) setPage(maxPage);
-  }, [entries.length, page, rowsPerPage]);
+  }, [sortedEntries.length, page, rowsPerPage]);
 
   const handleCreateDeductionType = async (name) => {
     try {
@@ -100,23 +132,24 @@ export default function CalendarPage({ onDataChanged }) {
   };
 
   const handleSaveEntry = async (form) => {
+    const entryDate = editingEntry?.entry_date ?? toISODate(newEntryDate);
     try {
       if (editingEntry?.id) {
         await updatePayrollEntry({
           id: editingEntry.id,
           ...form,
-          entry_date: dateString,
+          entry_date: entryDate,
         });
       } else {
         await createPayrollEntry({
           ...form,
-          entry_date: dateString,
+          entry_date: entryDate,
         });
       }
       setEntryDialogOpen(false);
       setEditingEntry(null);
       await loadData();
-      onDataChanged();
+      onDataChanged?.();
       setSuccessMessage(editingEntry?.id ? "Payroll entry updated." : "Payroll entry added.");
     } catch (saveError) {
       setError(saveError.message ?? "Failed to save payroll entry.");
@@ -130,17 +163,12 @@ export default function CalendarPage({ onDataChanged }) {
     try {
       await deletePayrollEntry(entry.id);
       await loadData();
-      onDataChanged();
+      onDataChanged?.();
       setSuccessMessage("Payroll entry deleted.");
     } catch (deleteError) {
       setError(deleteError.message ?? "Failed to delete payroll entry.");
     }
   };
-
-  const pagedEntries = useMemo(() => {
-    const start = page * rowsPerPage;
-    return entries.slice(start, start + rowsPerPage);
-  }, [entries, page, rowsPerPage]);
 
   const getDeductionSummary = (entry) => {
     const map = new Map();
@@ -154,45 +182,75 @@ export default function CalendarPage({ onDataChanged }) {
       .sort((a, b) => b.amount - a.amount);
   };
 
+  const pagedEntries = useMemo(() => {
+    const start = page * rowsPerPage;
+    return sortedEntries.slice(start, start + rowsPerPage);
+  }, [sortedEntries, page, rowsPerPage]);
+
+  const weekTitle = `${format(weekStart, "MMM d")} – ${format(weekEnd, "MMM d, yyyy")}`;
+  const dialogDateLabel = editingEntry
+    ? format(new Date(editingEntry.entry_date + "T12:00:00"), "MMMM d, yyyy")
+    : format(newEntryDate, "MMMM d, yyyy");
+
   return (
     <Stack spacing={2}>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1}
-        justifyContent="space-between"
-        alignItems={{ xs: "stretch", sm: "center" }}
-      >
-        <Typography variant="h5">Calendar Entries</Typography>
-        <Button
-          variant="contained"
-          onClick={() => {
-            setEditingEntry(null);
-            setEntryDialogOpen(true);
-          }}
-          disabled={!employees.length}
-        >
-          Add Entry
-        </Button>
-      </Stack>
+      <Box>
+        <Typography variant="h4" gutterBottom>
+          Pay & deductions
+        </Typography>
+        <Typography color="text.secondary" variant="body2" sx={{ maxWidth: 720 }}>
+          All payroll rows for the selected week. Use this screen for <strong>deductions</strong>, manual
+          adjustments, one-off pay changes, and notes. Mark attendance faster on{" "}
+          <strong>Week roster</strong>.
+        </Typography>
+      </Box>
 
       <Card variant="outlined">
         <CardContent>
           <Stack spacing={2}>
-            <DatePicker
-              label="Select Date"
-              value={selectedDate}
-              onChange={(value) => {
-                if (value) setSelectedDate(value);
-              }}
-            />
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={2}
+              alignItems={{ xs: "stretch", sm: "center" }}
+              flexWrap="wrap"
+            >
+              <DatePicker
+                label="Week"
+                value={weekAnchor}
+                onChange={(value) => value && setWeekAnchor(value)}
+                slotProps={{ textField: { size: "small" } }}
+              />
+              <Typography variant="subtitle1" sx={{ flex: 1 }}>
+                {weekTitle}
+              </Typography>
+              <DatePicker
+                label="Date for new entry"
+                value={newEntryDate}
+                onChange={(value) => value && setNewEntryDate(value)}
+                minDate={weekStart}
+                maxDate={weekEnd}
+                slotProps={{ textField: { size: "small" } }}
+              />
+              <Button
+                variant="contained"
+                onClick={() => {
+                  setEditingEntry(null);
+                  setEntryDialogOpen(true);
+                }}
+                disabled={!employees.length}
+              >
+                Add entry
+              </Button>
+            </Stack>
 
             {loading ? (
               <Stack alignItems="center" py={2}>
                 <CircularProgress />
               </Stack>
-            ) : !entries.length ? (
+            ) : !sortedEntries.length ? (
               <Typography color="text.secondary">
-                No entries on {format(selectedDate, "MMMM d, yyyy")}.
+                No payroll rows for this week. Add one above, or use Week roster (Mon–Sat count automatically on the
+          dashboard).
               </Typography>
             ) : isMobile ? (
               <Stack spacing={1.5}>
@@ -204,8 +262,11 @@ export default function CalendarPage({ onDataChanged }) {
                   return (
                     <Paper key={entry.id} variant="outlined" sx={{ p: 1.5 }}>
                       <Typography fontWeight={600}>{entry.employees?.full_name}</Typography>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {format(new Date(entry.entry_date + "T12:00:00"), "EEE, MMM d, yyyy")}
+                      </Typography>
                       <Typography variant="body2" color="text.secondary">
-                        Daily Pay: PHP {Number(entry.gross_pay ?? 0).toFixed(2)}
+                        Daily pay: PHP {Number(entry.gross_pay ?? 0).toFixed(2)}
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
                         Adjustment: PHP {Number(entry.manual_adjustment ?? 0).toFixed(2)}
@@ -237,7 +298,7 @@ export default function CalendarPage({ onDataChanged }) {
                         </Tooltip>
                       </Stack>
                       <Typography variant="body2" color="text.secondary">
-                        Note: {entry.note || "-"}
+                        Note: {entry.note || "—"}
                       </Typography>
                       <Divider sx={{ my: 1 }} />
                       <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 0.5 }}>
@@ -269,11 +330,12 @@ export default function CalendarPage({ onDataChanged }) {
               </Stack>
             ) : (
               <TableContainer component={Paper} variant="outlined" sx={{ overflowX: "auto" }}>
-                <Table size="small" sx={{ minWidth: 760 }}>
+                <Table size="small" sx={{ minWidth: 820 }}>
                   <TableHead>
                     <TableRow>
+                      <TableCell>Date</TableCell>
                       <TableCell>Employee</TableCell>
-                      <TableCell align="right">Daily Pay</TableCell>
+                      <TableCell align="right">Daily pay</TableCell>
                       <TableCell align="right">Adjustment</TableCell>
                       <TableCell align="right">Deductions</TableCell>
                       <TableCell>Note</TableCell>
@@ -289,8 +351,13 @@ export default function CalendarPage({ onDataChanged }) {
 
                       return (
                         <TableRow key={entry.id}>
+                          <TableCell>
+                            {format(new Date(entry.entry_date + "T12:00:00"), "MMM d, yyyy")}
+                          </TableCell>
                           <TableCell>{entry.employees?.full_name}</TableCell>
-                          <TableCell align="right">PHP {Number(entry.gross_pay ?? 0).toFixed(2)}</TableCell>
+                          <TableCell align="right">
+                            PHP {Number(entry.gross_pay ?? 0).toFixed(2)}
+                          </TableCell>
                           <TableCell align="right">
                             PHP {Number(entry.manual_adjustment ?? 0).toFixed(2)}
                           </TableCell>
@@ -351,10 +418,10 @@ export default function CalendarPage({ onDataChanged }) {
                 </Table>
               </TableContainer>
             )}
-            {!loading && entries.length > 0 && (
+            {!loading && sortedEntries.length > 0 && (
               <TablePagination
                 component="div"
-                count={entries.length}
+                count={sortedEntries.length}
                 page={page}
                 onPageChange={(_, nextPage) => setPage(nextPage)}
                 rowsPerPage={rowsPerPage}
@@ -362,7 +429,7 @@ export default function CalendarPage({ onDataChanged }) {
                   setRowsPerPage(Number(event.target.value));
                   setPage(0);
                 }}
-                rowsPerPageOptions={[5, 10, 20]}
+                rowsPerPageOptions={[5, 10, 20, 50]}
               />
             )}
           </Stack>
@@ -371,7 +438,7 @@ export default function CalendarPage({ onDataChanged }) {
 
       <PayrollEntryDialog
         open={entryDialogOpen}
-        dateLabel={format(selectedDate, "MMMM d, yyyy")}
+        dateLabel={dialogDateLabel}
         employees={employees}
         deductionTypes={deductionTypes}
         initialEntry={editingEntry}

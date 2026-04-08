@@ -222,3 +222,59 @@ export async function deletePayrollEntry(entryId) {
   const { error } = await supabase.from("payroll_entries").delete().eq("id", entryId);
   if (error) throw error;
 }
+
+const ABSENT_NOTE = "Absent";
+
+function isAbsentNote(note) {
+  return typeof note === "string" && note.trim().toLowerCase() === ABSENT_NOTE.toLowerCase();
+}
+
+/**
+ * Quick attendance for the week roster: none (delete row), present (daily rate), absent (0 gross, note).
+ * Clears deductions and manual_adjustment until edited on Pay & deductions.
+ */
+export async function upsertRosterAttendance({
+  employee_id,
+  entry_date,
+  status,
+  daily_rate,
+}) {
+  const { data: existing, error: selectError } = await supabase
+    .from("payroll_entries")
+    .select("id")
+    .eq("employee_id", employee_id)
+    .eq("entry_date", entry_date)
+    .maybeSingle();
+  if (selectError) throw selectError;
+
+  if (status === "none") {
+    if (existing) await deletePayrollEntry(existing.id);
+    return;
+  }
+
+  const grossPay = status === "present" ? Number(daily_rate ?? 0) : 0;
+  const note = status === "absent" ? ABSENT_NOTE : null;
+
+  if (!existing) {
+    await createPayrollEntry({
+      employee_id,
+      entry_date,
+      gross_pay: grossPay,
+      note,
+      manual_adjustment: 0,
+      deductions: [],
+    });
+    return;
+  }
+
+  await updatePayrollEntry({
+    id: existing.id,
+    employee_id,
+    entry_date,
+    gross_pay: grossPay,
+    note,
+    manual_adjustment: 0,
+    deductions: [],
+  });
+}
+
