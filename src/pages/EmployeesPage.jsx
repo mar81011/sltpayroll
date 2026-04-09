@@ -64,7 +64,9 @@ export default function EmployeesPage({ onDataChanged }) {
 
   const handleSave = async (employee) => {
     try {
-      await upsertEmployee(employee);
+      await upsertEmployee(
+        editingEmployee ? { ...employee, role: editingEmployee.role } : employee,
+      );
       setDialogOpen(false);
       setEditingEmployee(null);
       await loadEmployees();
@@ -130,9 +132,6 @@ export default function EmployeesPage({ onDataChanged }) {
                 <Paper key={employee.id} variant="outlined" sx={{ p: 1.5 }}>
                   <Typography fontWeight={600}>{employee.full_name}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Role: {employee.role || "N/A"}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
                     Daily Rate: PHP {Number(employee.daily_rate ?? 0).toFixed(2)}
                   </Typography>
                   <Divider sx={{ my: 1 }} />
@@ -168,7 +167,6 @@ export default function EmployeesPage({ onDataChanged }) {
                 <TableHead>
                   <TableRow>
                     <TableCell>Name</TableCell>
-                    <TableCell>Role</TableCell>
                     <TableCell align="right">Default Daily Rate</TableCell>
                     <TableCell align="right">Actions</TableCell>
                   </TableRow>
@@ -177,7 +175,6 @@ export default function EmployeesPage({ onDataChanged }) {
                   {pagedEmployees.map((employee) => (
                     <TableRow key={employee.id}>
                       <TableCell>{employee.full_name}</TableCell>
-                      <TableCell>{employee.role}</TableCell>
                       <TableCell align="right">
                         PHP {Number(employee.daily_rate ?? 0).toFixed(2)}
                       </TableCell>

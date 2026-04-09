@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
+import { formatDeductionDisplayName } from "../lib/payrollCalculator";
 
 const defaultForm = {
   employee_id: "",
@@ -166,7 +167,9 @@ export default function PayrollEntryDialog({
               <Autocomplete
                 sx={{ flex: 1 }}
                 options={deductionTypes}
-                getOptionLabel={(option) => option.name}
+                getOptionLabel={(option) =>
+                  option?.name ? formatDeductionDisplayName(option.name) : ""
+                }
                 value={
                   deductionTypes.find((item) => item.id === deduction.deduction_type_id) ??
                   null

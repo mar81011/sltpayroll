@@ -29,10 +29,12 @@ import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import PeopleRoundedIcon from "@mui/icons-material/PeopleRounded";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
+import CardGiftcardRoundedIcon from "@mui/icons-material/CardGiftcardRounded";
 import ViewWeekRoundedIcon from "@mui/icons-material/ViewWeekRounded";
 import DashboardPage from "./pages/DashboardPage";
 import EmployeesPage from "./pages/EmployeesPage";
 import WeekPayDetailsPage from "./pages/WeekPayDetailsPage";
+import WeekIncentivesPage from "./pages/WeekIncentivesPage";
 import WeeklyRosterPage from "./pages/WeeklyRosterPage";
 
 const drawerWidth = 240;
@@ -43,6 +45,7 @@ const navItems = [
   { label: "Employees", path: "/employees", icon: <PeopleRoundedIcon /> },
   { label: "Week roster", path: "/roster", icon: <ViewWeekRoundedIcon /> },
   { label: "Pay & deductions", path: "/pay-details", icon: <ReceiptLongRoundedIcon /> },
+  { label: "Incentives", path: "/incentives", icon: <CardGiftcardRoundedIcon /> },
 ];
 
 export default function App() {
@@ -280,6 +283,12 @@ export default function App() {
                 path="/pay-details"
                 element={
                   <WeekPayDetailsPage onDataChanged={() => setRefreshKey((k) => k + 1)} />
+                }
+              />
+              <Route
+                path="/incentives"
+                element={
+                  <WeekIncentivesPage onDataChanged={() => setRefreshKey((k) => k + 1)} />
                 }
               />
               <Route path="/calendar" element={<Navigate to="/pay-details" replace />} />

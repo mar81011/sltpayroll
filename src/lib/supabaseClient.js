@@ -42,9 +42,11 @@ export async function upsertEmployee(employee) {
   const payload = {
     id: employee.id,
     full_name: employee.full_name,
-    role: employee.role,
     daily_rate: dailyRate,
   };
+  if (Object.prototype.hasOwnProperty.call(employee, "role")) {
+    payload.role = employee.role;
+  }
   const firstAttempt = await supabase.from("employees").upsert(payload);
   if (!firstAttempt.error) return;
 
@@ -261,6 +263,70 @@ export async function upsertWeeklyDeduction({
 
 export async function deleteWeeklyDeduction(rowId) {
   const { error } = await supabase.from("employee_week_deductions").delete().eq("id", rowId);
+  if (error) throw error;
+}
+
+export async function getIncentiveTypes() {
+  const { data, error } = await supabase
+    .from("incentive_types")
+    .select("*")
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function ensureIncentiveType(name) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error("Incentive type name is required.");
+  }
+  const { data, error } = await supabase
+    .from("incentive_types")
+    .upsert({ name: trimmed }, { onConflict: "name" })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+/** Same week range rules as getWeeklyDeductionsForRange (week_start_date = Monday). */
+export async function getWeeklyIncentivesForRange(startDate, endDate) {
+  const { data, error } = await supabase
+    .from("employee_week_incentives")
+    .select("*, employees(full_name), incentive_types(name)")
+    .gte("week_start_date", startDate)
+    .lte("week_start_date", endDate)
+    .order("week_start_date", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function upsertWeeklyIncentive({
+  id,
+  employee_id,
+  week_start_date,
+  incentive_type_id,
+  amount,
+}) {
+  const payload = {
+    employee_id,
+    week_start_date,
+    incentive_type_id,
+    amount: Number(amount ?? 0),
+  };
+  if (id) {
+    const { error } = await supabase.from("employee_week_incentives").update(payload).eq("id", id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase.from("employee_week_incentives").upsert(payload, {
+    onConflict: "employee_id,week_start_date,incentive_type_id",
+  });
+  if (error) throw error;
+}
+
+export async function deleteWeeklyIncentive(rowId) {
+  const { error } = await supabase.from("employee_week_incentives").delete().eq("id", rowId);
   if (error) throw error;
 }
 

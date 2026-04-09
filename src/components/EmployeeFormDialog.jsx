@@ -12,7 +12,6 @@ import {
 const defaultState = {
   id: undefined,
   full_name: "",
-  role: "",
   daily_rate: "",
 };
 
@@ -24,7 +23,6 @@ export default function EmployeeFormDialog({ open, employee, onClose, onSave }) 
       setForm({
         id: employee.id,
         full_name: employee.full_name ?? "",
-        role: employee.role ?? "",
         daily_rate: employee.daily_rate ?? "",
       });
       return;
@@ -56,11 +54,6 @@ export default function EmployeeFormDialog({ open, employee, onClose, onSave }) 
             value={form.full_name}
             onChange={(e) => setForm((v) => ({ ...v, full_name: e.target.value }))}
             required
-          />
-          <TextField
-            label="Role"
-            value={form.role}
-            onChange={(e) => setForm((v) => ({ ...v, role: e.target.value }))}
           />
           <TextField
             label="Default Daily Rate"

@@ -14,6 +14,17 @@ export const WEEK_STARTS_ON = 1;
 
 const ABSENT_NOTE = "Absent";
 
+/** Shown on payslip and dashboard for roster-marked absent days (amount = daily rate × days absent). */
+export const ABSENT_DEDUCTION_LABEL = "Absent";
+
+/** Display name for deduction types (e.g. legacy DB row "Late/Absences" → "Late"). */
+export function formatDeductionDisplayName(name) {
+  const raw = typeof name === "string" ? name.trim() : "";
+  if (!raw) return "Other";
+  if (raw === "Late/Absences") return "Late";
+  return raw;
+}
+
 export function isRosterAbsentEntry(entry) {
   if (!entry) return false;
   const note = typeof entry.note === "string" ? entry.note.trim().toLowerCase() : "";
@@ -118,6 +129,7 @@ function buildImplicitWorkdayEntries(employees, rangeStartStr, rangeEndStr, exis
  * @param {string} [options.rangeStart] — yyyy-MM-dd
  * @param {string} [options.rangeEnd] — yyyy-MM-dd
  * @param {Array} [options.weeklyDeductionRows] — from getWeeklyDeductionsForRange; each has employee_id, amount, employees.full_name, deduction_types.name
+ * @param {Array} [options.weeklyIncentiveRows] — from getWeeklyIncentivesForRange; each has employee_id, amount, employees.full_name, incentive_types.name
  */
 export function summarizeEntries(entries, options = {}) {
   const {
@@ -126,6 +138,7 @@ export function summarizeEntries(entries, options = {}) {
     rangeStart,
     rangeEnd,
     weeklyDeductionRows = [],
+    weeklyIncentiveRows = [],
   } = options;
 
   let list = entries;
@@ -137,6 +150,7 @@ export function summarizeEntries(entries, options = {}) {
   let totalGrossPay = 0;
   let totalAdjustments = 0;
   let totalDeductions = 0;
+  let totalIncentives = 0;
 
   for (const entry of list) {
     if (!perEmployee.has(entry.employee_id)) {
@@ -146,6 +160,8 @@ export function summarizeEntries(entries, options = {}) {
         grossPay: 0,
         adjustments: 0,
         deductions: 0,
+        incentives: 0,
+        absentDeduction: 0,
         net: 0,
       });
     }
@@ -178,6 +194,8 @@ export function summarizeEntries(entries, options = {}) {
         grossPay: 0,
         adjustments: 0,
         deductions: 0,
+        incentives: 0,
+        absentDeduction: 0,
         net: 0,
       });
     }
@@ -186,15 +204,57 @@ export function summarizeEntries(entries, options = {}) {
     totalDeductions += amt;
   }
 
+  for (const wi of weeklyIncentiveRows) {
+    const eid = wi.employee_id;
+    const amt = Number(wi.amount ?? 0);
+    if (!eid || !amt) continue;
+    if (!perEmployee.has(eid)) {
+      perEmployee.set(eid, {
+        employeeId: eid,
+        employeeName: wi.employees?.full_name ?? "Unknown Employee",
+        grossPay: 0,
+        adjustments: 0,
+        deductions: 0,
+        incentives: 0,
+        absentDeduction: 0,
+        net: 0,
+      });
+    }
+    const bucket = perEmployee.get(eid);
+    bucket.incentives += amt;
+    totalIncentives += amt;
+  }
+
+  const employeeById = new Map((employees ?? []).map((e) => [e.id, e]));
   for (const data of perEmployee.values()) {
-    data.net = data.grossPay + data.adjustments - data.deductions;
+    const rate = Number(employeeById.get(data.employeeId)?.daily_rate ?? 0);
+    let absentDays = 0;
+    if (rate > 0) {
+      for (const entry of entries) {
+        if (entry.employee_id !== data.employeeId) continue;
+        if (isRosterAbsentEntry(entry)) absentDays += 1;
+      }
+    }
+    const absentAmt = absentDays * rate;
+    data.absentDeduction = absentAmt;
+    if (absentAmt > 0) {
+      data.grossPay += absentAmt;
+      data.deductions += absentAmt;
+      totalGrossPay += absentAmt;
+      totalDeductions += absentAmt;
+    }
+  }
+
+  for (const data of perEmployee.values()) {
+    data.net = data.grossPay + data.adjustments + data.incentives - data.deductions;
   }
 
   return {
     totalGrossPay,
     totalAdjustments,
     totalDeductions,
-    totalNet: totalGrossPay + totalAdjustments - totalDeductions,
+    totalIncentives,
+    totalNet: totalGrossPay + totalAdjustments + totalIncentives - totalDeductions,
     employeeRows: [...perEmployee.values()].sort((a, b) =>
       a.employeeName.localeCompare(b.employeeName),
     ),

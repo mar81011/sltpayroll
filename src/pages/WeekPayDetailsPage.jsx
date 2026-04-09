@@ -29,7 +29,7 @@ import {
   getWeeklyDeductionsForRange,
   upsertWeeklyDeduction,
 } from "../lib/supabaseClient";
-import { WEEK_STARTS_ON, toISODate } from "../lib/payrollCalculator";
+import { formatDeductionDisplayName, WEEK_STARTS_ON, toISODate } from "../lib/payrollCalculator";
 
 const EMPLOYEE_PAGE_SIZE_DEFAULT = 20;
 
@@ -168,7 +168,8 @@ export default function WeekPayDetailsPage({ onDataChanged }) {
     const rows = byEmployee.get(empId) ?? [];
     if (!rows.length) return { text: "—", total: 0 };
     const parts = rows.map(
-      (r) => `${r.deduction_types?.name ?? "?"}: ${Number(r.amount ?? 0).toFixed(2)}`,
+      (r) =>
+        `${formatDeductionDisplayName(r.deduction_types?.name ?? "?")}: ${Number(r.amount ?? 0).toFixed(2)}`,
     );
     const total = rows.reduce((s, r) => s + Number(r.amount ?? 0), 0);
     return { text: parts.join(" · "), total };

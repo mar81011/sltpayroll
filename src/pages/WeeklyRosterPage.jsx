@@ -39,9 +39,9 @@ function chipVisuals(kind) {
     return { label: "Present", color: "success", variant: "outlined" };
   }
   if (kind === "absent") {
-    return { label: "Absent", color: "error", variant: "filled" };
+    return { label: "Absent", color: "error", variant: "outlined" };
   }
-  return { label: "Present", color: "success", variant: "filled" };
+  return { label: "Present", color: "success", variant: "outlined" };
 }
 
 export default function WeeklyRosterPage({ onDataChanged }) {
@@ -181,7 +181,7 @@ export default function WeeklyRosterPage({ onDataChanged }) {
                   <CardContent sx={{ py: 1.5, "&:last-child": { pb: 1.5 } }}>
                     <Typography fontWeight={600}>{employee.full_name}</Typography>
                     <Typography variant="caption" color="text.secondary" display="block">
-                      {employee.role || "—"} · PHP {Number(employee.daily_rate ?? 0).toFixed(2)}/day
+                      PHP {Number(employee.daily_rate ?? 0).toFixed(2)}/day
                     </Typography>
                     <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1.5 }}>
                       {weekDays.map((day) => {
@@ -227,7 +227,6 @@ export default function WeeklyRosterPage({ onDataChanged }) {
                     <TableCell sx={{ minWidth: 160, left: 0, zIndex: 3, bgcolor: "background.paper" }}>
                       Employee
                     </TableCell>
-                    <TableCell sx={{ minWidth: 100 }}>Role</TableCell>
                     <TableCell align="right" sx={{ minWidth: 110 }}>
                       Daily rate
                     </TableCell>
@@ -256,7 +255,6 @@ export default function WeeklyRosterPage({ onDataChanged }) {
                       >
                         {employee.full_name}
                       </TableCell>
-                      <TableCell>{employee.role || "—"}</TableCell>
                       <TableCell align="right">
                         PHP {Number(employee.daily_rate ?? 0).toFixed(2)}
                       </TableCell>
@@ -290,7 +288,7 @@ export default function WeeklyRosterPage({ onDataChanged }) {
                   ))}
                   {!employees.length ? (
                     <TableRow>
-                      <TableCell colSpan={3 + weekDays.length}>
+                      <TableCell colSpan={2 + weekDays.length}>
                         <Typography color="text.secondary">
                           No employees yet. Add them under Employees.
                         </Typography>

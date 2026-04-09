@@ -31,14 +31,21 @@ import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import PrintRoundedIcon from "@mui/icons-material/PrintRounded";
 import { format } from "date-fns";
 import { DatePicker } from "@mui/x-date-pickers";
-import PayslipPrintBlock from "../components/PayslipPrintBlock";
+import PayslipPrintGrid from "../components/PayslipPrintGrid";
 import PayrollSummaryCards from "../components/PayrollSummaryCards";
 import {
   getEmployees,
   getPayrollEntriesByRange,
   getWeeklyDeductionsForRange,
+  getWeeklyIncentivesForRange,
 } from "../lib/supabaseClient";
-import { getViewRange, summarizeEntries, toISODate } from "../lib/payrollCalculator";
+import {
+  ABSENT_DEDUCTION_LABEL,
+  formatDeductionDisplayName,
+  getViewRange,
+  summarizeEntries,
+  toISODate,
+} from "../lib/payrollCalculator";
 
 export default function DashboardPage({ refreshKey }) {
   const [viewMode, setViewMode] = useState("weekly");
@@ -46,14 +53,14 @@ export default function DashboardPage({ refreshKey }) {
   const [entries, setEntries] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [weeklyDeductions, setWeeklyDeductions] = useState([]);
+  const [weeklyIncentives, setWeeklyIncentives] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [employeePage, setEmployeePage] = useState(0);
   const [employeeRowsPerPage, setEmployeeRowsPerPage] = useState(20);
   const [recentPage, setRecentPage] = useState(0);
   const [recentRowsPerPage, setRecentRowsPerPage] = useState(5);
-  const [payslipEmployeeId, setPayslipEmployeeId] = useState(null);
-  const [payslipPrintedAt, setPayslipPrintedAt] = useState("");
+  const [batchPrintAt, setBatchPrintAt] = useState(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
@@ -81,9 +88,18 @@ export default function DashboardPage({ refreshKey }) {
             "Weekly deductions could not be loaded. Apply the latest supabase/schema.sql in Supabase if you have not yet.",
           );
         }
+        let weeklyInc = [];
+        try {
+          weeklyInc = await getWeeklyIncentivesForRange(startStr, endStr);
+        } catch {
+          console.warn(
+            "Weekly incentives could not be loaded. Apply the latest supabase/schema.sql if incentive tables are missing.",
+          );
+        }
         setEntries(entriesData);
         setEmployees(employeesData);
         setWeeklyDeductions(weeklyData);
+        setWeeklyIncentives(weeklyInc);
       } catch (loadError) {
         setError(loadError.message ?? "Failed to load dashboard data.");
       } finally {
@@ -104,27 +120,47 @@ export default function DashboardPage({ refreshKey }) {
         rangeStart: rangeStartStr,
         rangeEnd: rangeEndStr,
         weeklyDeductionRows: weeklyDeductions,
+        weeklyIncentiveRows: weeklyIncentives,
       }),
-    [entries, employees, rangeStartStr, rangeEndStr, weeklyDeductions],
+    [entries, employees, rangeStartStr, rangeEndStr, weeklyDeductions, weeklyIncentives],
   );
   const deductionBreakdown = useMemo(() => {
     const map = new Map();
+    const add = (displayName, amount) => {
+      const n = Number(amount ?? 0);
+      if (!n) return;
+      map.set(displayName, (map.get(displayName) ?? 0) + n);
+    };
     for (const entry of entries) {
       for (const deduction of entry.employee_deductions ?? []) {
         const name = deduction.deduction_types?.name ?? "Other";
-        const amount = Number(deduction.amount ?? 0);
-        map.set(name, (map.get(name) ?? 0) + amount);
+        add(formatDeductionDisplayName(name), deduction.amount);
       }
     }
     for (const wd of weeklyDeductions) {
       const name = wd.deduction_types?.name ?? "Other";
-      const amount = Number(wd.amount ?? 0);
-      map.set(name, (map.get(name) ?? 0) + amount);
+      add(formatDeductionDisplayName(name), wd.amount);
+    }
+    for (const row of summary.employeeRows) {
+      add(ABSENT_DEDUCTION_LABEL, row.absentDeduction);
     }
     return [...map.entries()]
       .map(([name, amount]) => ({ name, amount }))
       .sort((a, b) => b.amount - a.amount);
-  }, [entries, weeklyDeductions]);
+  }, [entries, weeklyDeductions, summary.employeeRows]);
+
+  const incentiveBreakdown = useMemo(() => {
+    const map = new Map();
+    for (const wi of weeklyIncentives) {
+      const name = wi.incentive_types?.name ?? "Other";
+      const n = Number(wi.amount ?? 0);
+      if (!n) continue;
+      map.set(name, (map.get(name) ?? 0) + n);
+    }
+    return [...map.entries()]
+      .map(([name, amount]) => ({ name, amount }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [weeklyIncentives]);
 
   useEffect(() => {
     const maxPage = Math.max(
@@ -151,23 +187,26 @@ export default function DashboardPage({ refreshKey }) {
 
   const employeeDeductionMap = useMemo(() => {
     const byEmployee = new Map();
-    for (const entry of entries) {
-      const employeeId = entry.employee_id;
+    const add = (employeeId, displayName, amount) => {
+      const n = Number(amount ?? 0);
+      if (!n) return;
       if (!byEmployee.has(employeeId)) byEmployee.set(employeeId, new Map());
       const breakdownMap = byEmployee.get(employeeId);
+      breakdownMap.set(displayName, (breakdownMap.get(displayName) ?? 0) + n);
+    };
+    for (const entry of entries) {
+      const employeeId = entry.employee_id;
       for (const deduction of entry.employee_deductions ?? []) {
         const name = deduction.deduction_types?.name ?? "Other";
-        const amount = Number(deduction.amount ?? 0);
-        breakdownMap.set(name, (breakdownMap.get(name) ?? 0) + amount);
+        add(employeeId, formatDeductionDisplayName(name), deduction.amount);
       }
     }
     for (const wd of weeklyDeductions) {
-      const employeeId = wd.employee_id;
-      if (!byEmployee.has(employeeId)) byEmployee.set(employeeId, new Map());
-      const breakdownMap = byEmployee.get(employeeId);
       const name = wd.deduction_types?.name ?? "Other";
-      const amount = Number(wd.amount ?? 0);
-      breakdownMap.set(name, (breakdownMap.get(name) ?? 0) + amount);
+      add(wd.employee_id, formatDeductionDisplayName(name), wd.amount);
+    }
+    for (const row of summary.employeeRows) {
+      add(row.employeeId, ABSENT_DEDUCTION_LABEL, row.absentDeduction);
     }
 
     const result = new Map();
@@ -178,22 +217,56 @@ export default function DashboardPage({ refreshKey }) {
       result.set(employeeId, list);
     }
     return result;
-  }, [entries, weeklyDeductions]);
+  }, [entries, weeklyDeductions, summary.employeeRows]);
 
-  const payslipRow = useMemo(() => {
-    if (!payslipEmployeeId) return null;
-    return summary.employeeRows.find((r) => r.employeeId === payslipEmployeeId) ?? null;
-  }, [payslipEmployeeId, summary.employeeRows]);
+  const employeeIncentiveMap = useMemo(() => {
+    const byEmployee = new Map();
+    for (const wi of weeklyIncentives) {
+      const employeeId = wi.employee_id;
+      const name = wi.incentive_types?.name ?? "Other";
+      const n = Number(wi.amount ?? 0);
+      if (!employeeId || !n) continue;
+      if (!byEmployee.has(employeeId)) byEmployee.set(employeeId, new Map());
+      const breakdownMap = byEmployee.get(employeeId);
+      breakdownMap.set(name, (breakdownMap.get(name) ?? 0) + n);
+    }
+    const result = new Map();
+    for (const [employeeId, map] of byEmployee.entries()) {
+      const list = [...map.entries()]
+        .map(([name, amount]) => ({ name, amount }))
+        .sort((a, b) => b.amount - a.amount);
+      result.set(employeeId, list);
+    }
+    return result;
+  }, [weeklyIncentives]);
+
+  const payslipPrintPages = useMemo(() => {
+    const list = summary.employeeRows.map((row) => ({
+      employeeName: row.employeeName,
+      grossPay: row.grossPay,
+      adjustments: row.adjustments,
+      incentives: row.incentives,
+      deductions: row.deductions,
+      netPay: row.net,
+      employeeDeductions: employeeDeductionMap.get(row.employeeId) ?? [],
+      employeeIncentives: employeeIncentiveMap.get(row.employeeId) ?? [],
+    }));
+    const pages = [];
+    for (let i = 0; i < list.length; i += 6) {
+      pages.push(list.slice(i, i + 6));
+    }
+    return pages;
+  }, [summary.employeeRows, employeeDeductionMap, employeeIncentiveMap]);
 
   useEffect(() => {
-    const onAfterPrint = () => setPayslipEmployeeId(null);
+    const onAfterPrint = () => setBatchPrintAt(null);
     window.addEventListener("afterprint", onAfterPrint);
     return () => window.removeEventListener("afterprint", onAfterPrint);
   }, []);
 
-  const printPayslipFor = (employeeId) => {
-    setPayslipPrintedAt(format(new Date(), "PPpp"));
-    setPayslipEmployeeId(employeeId);
+  const printAllPayslips = () => {
+    if (!summary.employeeRows.length) return;
+    setBatchPrintAt(format(new Date(), "PPpp"));
     requestAnimationFrame(() => {
       window.print();
     });
@@ -220,7 +293,9 @@ export default function DashboardPage({ refreshKey }) {
           <Typography color="text.secondary">Current Period: {range.label}</Typography>
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5, maxWidth: 560 }}>
             Mon–Sat use each employee&apos;s daily rate when no entry exists, unless marked absent on the roster.
-            Sunday is unpaid unless you add a row (roster or Pay & deductions).
+            Sunday is unpaid unless you add a row (roster or Pay & deductions).{" "}
+            Use the print icon beside <strong>Today</strong> to print every employee for this period—six mini slips per
+            letter page (3×2 grid, cut on dashed lines).
           </Typography>
         </div>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ xs: "stretch", sm: "center" }}>
@@ -248,6 +323,23 @@ export default function DashboardPage({ refreshKey }) {
           <Button variant="outlined" onClick={() => setReferenceDate(new Date())}>
             Today
           </Button>
+          <Tooltip title="Print all payslips (6 per page)">
+            <span>
+              <IconButton
+                color="primary"
+                onClick={printAllPayslips}
+                disabled={loading || !summary.employeeRows.length}
+                aria-label="Print all payslips"
+                sx={{
+                  border: 1,
+                  borderColor: "divider",
+                  borderRadius: 1,
+                }}
+              >
+                <PrintRoundedIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
         </Stack>
       </Stack>
 
@@ -260,6 +352,7 @@ export default function DashboardPage({ refreshKey }) {
           <PayrollSummaryCards
             summary={summary}
             deductionBreakdown={deductionBreakdown}
+            incentiveBreakdown={incentiveBreakdown}
             viewMode={viewMode}
           />
           <Card variant="outlined">
@@ -284,6 +377,30 @@ export default function DashboardPage({ refreshKey }) {
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
                         Adjustments: PHP {row.adjustments.toFixed(2)}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Incentives: PHP {row.incentives.toFixed(2)}{" "}
+                        <Tooltip
+                          title={
+                            (employeeIncentiveMap.get(row.employeeId) ?? []).length ? (
+                              <Stack spacing={0.25}>
+                                {(employeeIncentiveMap.get(row.employeeId) ?? []).map((item) => (
+                                  <Typography key={item.name} variant="caption">
+                                    {item.name}: PHP {item.amount.toFixed(2)}
+                                  </Typography>
+                                ))}
+                              </Stack>
+                            ) : (
+                              <Typography variant="caption">No incentive lines this period.</Typography>
+                            )
+                          }
+                          enterTouchDelay={0}
+                          leaveTouchDelay={2500}
+                        >
+                          <IconButton size="small" sx={{ p: 0.25 }}>
+                            <InfoOutlinedIcon fontSize="inherit" />
+                          </IconButton>
+                        </Tooltip>
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
                         Deductions: PHP {row.deductions.toFixed(2)}{" "}
@@ -312,32 +429,20 @@ export default function DashboardPage({ refreshKey }) {
                       <Typography variant="body2" color="text.secondary">
                         Net: PHP {row.net.toFixed(2)}
                       </Typography>
-                      <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 1 }}>
-                        <Tooltip title="Print payslip for this employee">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            aria-label={`Print payslip for ${row.employeeName}`}
-                            onClick={() => printPayslipFor(row.employeeId)}
-                          >
-                            <PrintRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Box>
                     </Paper>
                   ))}
                 </Stack>
               ) : (
                 <TableContainer component={Paper} variant="outlined" sx={{ overflowX: "auto" }}>
-                  <Table size="small" sx={{ minWidth: 680 }}>
+                  <Table size="small" sx={{ minWidth: 760 }}>
                     <TableHead>
                       <TableRow>
                         <TableCell>Employee</TableCell>
                         <TableCell align="right">Gross Pay</TableCell>
                         <TableCell align="right">Adjustments</TableCell>
+                        <TableCell align="right">Incentives</TableCell>
                         <TableCell align="right">Deductions</TableCell>
                         <TableCell align="right">Net</TableCell>
-                        <TableCell align="center">Payslip</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -346,6 +451,32 @@ export default function DashboardPage({ refreshKey }) {
                           <TableCell>{row.employeeName}</TableCell>
                           <TableCell align="right">PHP {row.grossPay.toFixed(2)}</TableCell>
                           <TableCell align="right">PHP {row.adjustments.toFixed(2)}</TableCell>
+                          <TableCell align="right">
+                            <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end">
+                              <Typography variant="body2">PHP {row.incentives.toFixed(2)}</Typography>
+                              <Tooltip
+                                title={
+                                  (employeeIncentiveMap.get(row.employeeId) ?? []).length ? (
+                                    <Stack spacing={0.25}>
+                                      {(employeeIncentiveMap.get(row.employeeId) ?? []).map((item) => (
+                                        <Typography key={item.name} variant="caption">
+                                          {item.name}: PHP {item.amount.toFixed(2)}
+                                        </Typography>
+                                      ))}
+                                    </Stack>
+                                  ) : (
+                                    <Typography variant="caption">No incentive lines this period.</Typography>
+                                  )
+                                }
+                                enterTouchDelay={0}
+                                leaveTouchDelay={2500}
+                              >
+                                <IconButton size="small" sx={{ p: 0.25 }}>
+                                  <InfoOutlinedIcon fontSize="inherit" />
+                                </IconButton>
+                              </Tooltip>
+                            </Stack>
+                          </TableCell>
                           <TableCell align="right">
                             <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end">
                               <Typography variant="body2">PHP {row.deductions.toFixed(2)}</Typography>
@@ -373,18 +504,6 @@ export default function DashboardPage({ refreshKey }) {
                             </Stack>
                           </TableCell>
                           <TableCell align="right">PHP {row.net.toFixed(2)}</TableCell>
-                          <TableCell align="center">
-                            <Tooltip title="Print payslip">
-                              <IconButton
-                                size="small"
-                                color="primary"
-                                aria-label={`Print payslip for ${row.employeeName}`}
-                                onClick={() => printPayslipFor(row.employeeId)}
-                              >
-                                <PrintRoundedIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -474,17 +593,12 @@ export default function DashboardPage({ refreshKey }) {
         },
       }}
     >
-      {!loading && payslipRow ? (
-        <PayslipPrintBlock
-          employeeName={payslipRow.employeeName}
+      {!loading && batchPrintAt && payslipPrintPages.length ? (
+        <PayslipPrintGrid
           periodLabel={range.label}
           viewModeLabel={viewMode === "monthly" ? "Monthly" : "Weekly"}
-          printedAt={payslipPrintedAt}
-          grossPay={payslipRow.grossPay}
-          adjustments={payslipRow.adjustments}
-          deductions={payslipRow.deductions}
-          netPay={payslipRow.net}
-          employeeDeductions={employeeDeductionMap.get(payslipRow.employeeId) ?? []}
+          printedAt={batchPrintAt}
+          pages={payslipPrintPages}
         />
       ) : null}
     </Box>

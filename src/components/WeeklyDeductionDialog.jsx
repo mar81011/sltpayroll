@@ -13,6 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
+import { formatDeductionDisplayName } from "../lib/payrollCalculator";
 
 function newLine() {
   return { key: `${Date.now()}-${Math.random()}`, deduction_type_id: "", amount: "" };
@@ -115,7 +116,7 @@ export default function WeeklyDeductionDialog({
               <Autocomplete
                 sx={{ flex: 1, minWidth: 200 }}
                 options={deductionTypes}
-                getOptionLabel={(o) => o.name}
+                getOptionLabel={(o) => (o?.name ? formatDeductionDisplayName(o.name) : "")}
                 value={deductionTypes.find((t) => t.id === line.deduction_type_id) ?? null}
                 onChange={(_, option) =>
                   updateLine(line.key, { deduction_type_id: option?.id ?? "" })

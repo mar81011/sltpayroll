@@ -30,6 +30,7 @@ function MoneyCard({ title, value, color = "text.primary", helper }) {
 export default function PayrollSummaryCards({
   summary,
   deductionBreakdown,
+  incentiveBreakdown = [],
   viewMode = "weekly",
 }) {
   const grossTitle =
@@ -47,15 +48,27 @@ export default function PayrollSummaryCards({
     <Typography variant="caption">No deductions in this period.</Typography>
   );
 
+  const incentiveTooltipContent = incentiveBreakdown.length ? (
+    <Stack spacing={0.25}>
+      {incentiveBreakdown.map((item) => (
+        <Typography key={item.name} variant="caption">
+          {item.name}: PHP {item.amount.toFixed(2)}
+        </Typography>
+      ))}
+    </Stack>
+  ) : (
+    <Typography variant="caption">No incentives in this period.</Typography>
+  );
+
   return (
     <Grid container spacing={2}>
-      <Grid size={{ xs: 12, md: 3 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
         <MoneyCard title={grossTitle} value={summary.totalGrossPay} />
       </Grid>
-      <Grid size={{ xs: 12, md: 3 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
         <MoneyCard title="Manual Adjustments" value={summary.totalAdjustments} />
       </Grid>
-      <Grid size={{ xs: 12, md: 3 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
         <MoneyCard
           title="Deductions"
           value={summary.totalDeductions}
@@ -75,7 +88,27 @@ export default function PayrollSummaryCards({
           }
         />
       </Grid>
-      <Grid size={{ xs: 12, md: 3 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 6 }}>
+        <MoneyCard
+          title="Incentives"
+          value={summary.totalIncentives ?? 0}
+          color="success.dark"
+          helper={
+            <Tooltip
+              title={incentiveTooltipContent}
+              arrow
+              placement="top"
+              enterTouchDelay={0}
+              leaveTouchDelay={2500}
+            >
+              <IconButton size="small" sx={{ p: 0.25 }}>
+                <InfoOutlinedIcon fontSize="inherit" />
+              </IconButton>
+            </Tooltip>
+          }
+        />
+      </Grid>
+      <Grid size={{ xs: 12, sm: 6, md: 6 }}>
         <MoneyCard title={netTitle} value={summary.totalNet} color="success.main" />
       </Grid>
     </Grid>
