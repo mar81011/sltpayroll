@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ship": "powershell -ExecutionPolicy Bypass -File ./scripts/commit-push.ps1"
   },
   "devDependencies": {
     "typescript": "~6.0.2",

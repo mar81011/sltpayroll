@@ -249,14 +249,19 @@ export function summarizeEntries(entries, options = {}) {
     data.net = data.grossPay + data.adjustments + data.incentives - data.deductions;
   }
 
+  const employeeRows = [...perEmployee.values()]
+    .map((data) => {
+      const row = { ...data };
+      delete row.adjustments;
+      return row;
+    })
+    .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
+
   return {
     totalGrossPay,
-    totalAdjustments,
     totalDeductions,
     totalIncentives,
     totalNet: totalGrossPay + totalAdjustments + totalIncentives - totalDeductions,
-    employeeRows: [...perEmployee.values()].sort((a, b) =>
-      a.employeeName.localeCompare(b.employeeName),
-    ),
+    employeeRows,
   };
 }

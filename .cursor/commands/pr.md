@@ -1,6 +1,22 @@
 # Commit and push to Git
 
-**What this is:** In Cursor, these files are **project commands** (sometimes called **slash commands**). Typing **`/pr`** in chat selects this command and sends the instructions below to the AI so it can run Git for you. It does not run by itself—you still send the message (often in **Agent** mode so the AI can use the terminal).
+**What this is:** In Cursor, these files are **project commands** (slash commands). **`/pr`** pastes this prompt so the AI can run Git for you in **Agent** mode.
+
+**Why you still click "Run":** Cursor asks before running terminal commands (including `git`) so nothing runs without your approval. There is no setting to fully auto-run `/pr` without that step—that is by design for safety.
+
+**If you want one command, no Run prompts:** use the script from the repo root instead:
+
+```powershell
+.\scripts\commit-push.ps1 "Your commit message"
+```
+
+or:
+
+```text
+npm run ship -- "Your commit message"
+```
+
+That runs entirely in your own terminal (PowerShell / npm), not through the AI.
 
 ---
 

@@ -144,7 +144,7 @@ export default function WeeklyRosterPage({ onDataChanged }) {
           <Link component={RouterLink} to="/pay-details" underline="hover">
             Pay & deductions
           </Link>{" "}
-          for deductions and adjustments.
+          for deductions.
         </Typography>
       </Box>
 

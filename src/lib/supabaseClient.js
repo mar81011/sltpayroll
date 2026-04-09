@@ -338,7 +338,7 @@ function isAbsentNote(note) {
 
 /**
  * Quick attendance for the week roster: none (delete row), present (daily rate), absent (0 gross, note).
- * Clears deductions and manual_adjustment until edited on Pay & deductions.
+ * Clears deductions until edited on Pay & deductions (manual_adjustment stored as 0).
  */
 export async function upsertRosterAttendance({
   employee_id,

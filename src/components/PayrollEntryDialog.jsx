@@ -21,7 +21,6 @@ const defaultForm = {
   employee_id: "",
   gross_pay: 0,
   note: "",
-  manual_adjustment: 0,
   deductions: [],
 };
 
@@ -47,7 +46,6 @@ export default function PayrollEntryDialog({
         employee_id: initialEntry.employee_id ?? "",
         gross_pay: Number(initialEntry.gross_pay ?? 0),
         note: initialEntry.note ?? "",
-        manual_adjustment: Number(initialEntry.manual_adjustment ?? 0),
         deductions: (initialEntry.employee_deductions ?? []).map((item) => ({
           deduction_type_id: item.deduction_type_id,
           amount: Number(item.amount ?? 0),
@@ -91,7 +89,7 @@ export default function PayrollEntryDialog({
 
   const submit = async (event) => {
     event.preventDefault();
-    await onSave(form);
+    await onSave({ ...form, manual_adjustment: 0 });
   };
 
   return (
@@ -135,18 +133,6 @@ export default function PayrollEntryDialog({
             }
             inputProps={{ min: 0, step: "0.01" }}
             required
-          />
-
-          <TextField
-            label="Manual Adjustment (+/-)"
-            type="number"
-            value={form.manual_adjustment}
-            onChange={(e) =>
-              setForm((prev) => ({
-                ...prev,
-                manual_adjustment: e.target.value,
-              }))
-            }
           />
 
           <TextField

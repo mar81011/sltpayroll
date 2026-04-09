@@ -62,13 +62,10 @@ export default function PayrollSummaryCards({
 
   return (
     <Grid container spacing={2}>
-      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <MoneyCard title={grossTitle} value={summary.totalGrossPay} />
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-        <MoneyCard title="Manual Adjustments" value={summary.totalAdjustments} />
-      </Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <MoneyCard
           title="Deductions"
           value={summary.totalDeductions}
@@ -88,7 +85,7 @@ export default function PayrollSummaryCards({
           }
         />
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 6 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <MoneyCard
           title="Incentives"
           value={summary.totalIncentives ?? 0}
@@ -108,7 +105,7 @@ export default function PayrollSummaryCards({
           }
         />
       </Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 6 }}>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <MoneyCard title={netTitle} value={summary.totalNet} color="success.main" />
       </Grid>
     </Grid>

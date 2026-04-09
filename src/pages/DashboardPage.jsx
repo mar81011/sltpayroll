@@ -244,7 +244,6 @@ export default function DashboardPage({ refreshKey }) {
     const list = summary.employeeRows.map((row) => ({
       employeeName: row.employeeName,
       grossPay: row.grossPay,
-      adjustments: row.adjustments,
       incentives: row.incentives,
       deductions: row.deductions,
       netPay: row.net,
@@ -252,8 +251,8 @@ export default function DashboardPage({ refreshKey }) {
       employeeIncentives: employeeIncentiveMap.get(row.employeeId) ?? [],
     }));
     const pages = [];
-    for (let i = 0; i < list.length; i += 6) {
-      pages.push(list.slice(i, i + 6));
+    for (let i = 0; i < list.length; i += 8) {
+      pages.push(list.slice(i, i + 8));
     }
     return pages;
   }, [summary.employeeRows, employeeDeductionMap, employeeIncentiveMap]);
@@ -294,8 +293,8 @@ export default function DashboardPage({ refreshKey }) {
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5, maxWidth: 560 }}>
             Mon–Sat use each employee&apos;s daily rate when no entry exists, unless marked absent on the roster.
             Sunday is unpaid unless you add a row (roster or Pay & deductions).{" "}
-            Use the print icon beside <strong>Today</strong> to print every employee for this period—six mini slips per
-            letter page (3×2 grid, cut on dashed lines).
+            Use the print icon beside <strong>Today</strong> to print every employee for this period—eight mini slips per
+            letter page (2×4 grid, cut on dashed lines).
           </Typography>
         </div>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ xs: "stretch", sm: "center" }}>
@@ -323,7 +322,7 @@ export default function DashboardPage({ refreshKey }) {
           <Button variant="outlined" onClick={() => setReferenceDate(new Date())}>
             Today
           </Button>
-          <Tooltip title="Print all payslips (6 per page)">
+          <Tooltip title="Print all payslips (8 per page)">
             <span>
               <IconButton
                 color="primary"
@@ -374,9 +373,6 @@ export default function DashboardPage({ refreshKey }) {
                       <Typography fontWeight={600}>{row.employeeName}</Typography>
                       <Typography variant="body2" color="text.secondary">
                         Gross: PHP {row.grossPay.toFixed(2)}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Adjustments: PHP {row.adjustments.toFixed(2)}
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
                         Incentives: PHP {row.incentives.toFixed(2)}{" "}
@@ -434,12 +430,11 @@ export default function DashboardPage({ refreshKey }) {
                 </Stack>
               ) : (
                 <TableContainer component={Paper} variant="outlined" sx={{ overflowX: "auto" }}>
-                  <Table size="small" sx={{ minWidth: 760 }}>
+                  <Table size="small" sx={{ minWidth: 680 }}>
                     <TableHead>
                       <TableRow>
                         <TableCell>Employee</TableCell>
                         <TableCell align="right">Gross Pay</TableCell>
-                        <TableCell align="right">Adjustments</TableCell>
                         <TableCell align="right">Incentives</TableCell>
                         <TableCell align="right">Deductions</TableCell>
                         <TableCell align="right">Net</TableCell>
@@ -450,7 +445,6 @@ export default function DashboardPage({ refreshKey }) {
                         <TableRow key={row.employeeId}>
                           <TableCell>{row.employeeName}</TableCell>
                           <TableCell align="right">PHP {row.grossPay.toFixed(2)}</TableCell>
-                          <TableCell align="right">PHP {row.adjustments.toFixed(2)}</TableCell>
                           <TableCell align="right">
                             <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end">
                               <Typography variant="body2">PHP {row.incentives.toFixed(2)}</Typography>
@@ -548,9 +542,6 @@ export default function DashboardPage({ refreshKey }) {
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
                         Daily Pay: PHP {Number(entry.gross_pay ?? 0).toFixed(2)}
-                      </Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        Adjustment: PHP {Number(entry.manual_adjustment ?? 0).toFixed(2)}
                       </Typography>
                     </Paper>
                   ))}
